@@ -12,7 +12,7 @@ a{color:#0645ad}
 
 <h1>LST duplicate removal on eta-phi grids: per-step changes, timing and memory</h1>
 <p>Before = master 5b4335d798f; after = the same master with the change applied (three commits, head eb5e54e3d45). The change speeds up the seven duplicate-removal and cross-cleaning steps of LST. Each step compared every pair of objects; now it visits only the objects that can pass its cuts, found through eta-phi grids and hit buckets. Per step: the kernels before → after and their time; then the totals and one memory table.</p>
-<p>Method: LST standalone, built in the CMSSW_20_1_0_pre4 environment, HLT settings (<code>-p 0.8 -2 -3</code>: pT cut 0.8 GeV, no pLS duplicate cleaning, triplet pLSs allowed in the track candidates; the standalone CI job runs the defaults, with the pLS duplicate cleaning, so its stage columns differ), CPU 32 streams, GPU (NVIDIA L40) 1 stream, mean of 2 rounds (they agree within 4.7% for every value above 0.002 ms). Kernel times come from an instrumented build, not part of the change, that waits after each kernel; a step time also includes its allocations, memsets and host synchronizations. On the CPU, the instrumented and the plain builds give identical track candidates. Memory: LST's own per-event allocation report (CPU, 1 stream), with the new buffers added to it in the instrumented build. Samples:</p>
+<p>Method: LST standalone, built in the CMSSW_20_1_0_pre4 environment, HLT settings (<code>-p 0.8 -2 -3</code>: pT cut 0.8 GeV, no pLS duplicate cleaning, triplet pLSs allowed in the track candidates), and in the columns marked legacy the legacy settings on the standalone ttbar sample (<code>-p 0.8</code>, the defaults, as in the standalone CI job: with the pLS duplicate cleaning, no triplet pLSs in the track candidates; same builds, measured on Dec 9), CPU (AMD EPYC 9654, threads not pinned) 32 streams, GPU (NVIDIA L40) 1 stream, mean of 2 rounds (they agree within 4.7% for every value above 0.002 ms). Kernel times come from an instrumented build, not part of the change, that waits after each kernel; a step time also includes its allocations, memsets and host synchronizations. On the CPU, the instrumented and the plain builds give identical track candidates. Memory: LST's own per-event allocation report (CPU, 1 stream), with the new buffers added to it in the instrumented build. Samples:</p>
 <ul>
 <li>ttbar: the standalone PU200 ttbar file, 175 events. Its pLSs come from offline seeds, about 21.6k per event.</li>
 <li>QCD PU200: 200 events of RelValQCD_Pt_1800_2400_14 PU200 (D121), run through the Phase-2 HLT menu (CMSSW_20_1_X_2026-10-27-2300) into a tracking ntuple. Its pLSs are the HLT pixel tracks that <code>hltInputLST</code> reads, about 1.8k per event.</li>
@@ -29,12 +29,12 @@ a{color:#0645ad}
 </table>
 <p>Problem: each quad pLS looped over all TCs, although only the TCs inside its dR2 window or sharing one of its pixel hits can remove it.</p>
 <table class="num">
-<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th></tr>
-<tr><td><code>PixelHitIndexMaxKernel</code></td><td>– → 0.036</td><td>– → 0.012</td><td>– → 0.012</td><td>– → 0.008</td></tr>
-<tr><td><code>FillCrossCleanGrid</code> (2 calls)</td><td>– → 0.018</td><td>– → 0.015</td><td>– → 0.019</td><td>– → 0.019</td></tr>
-<tr><td><code>ScanCellCounts</code></td><td>– → 0.001</td><td>– → 0.001</td><td>– → 0.008</td><td>– → 0.008</td></tr>
-<tr><td><code>CrossCleanpLS</code></td><td>127.7 → 0.47</td><td>12.7 → 0.080</td><td>0.294 → 0.019</td><td>0.041 → 0.026</td></tr>
-<tr><td><b>step</b></td><td><b>127.7 → 0.53</b></td><td><b>12.7 → 0.11</b></td><td><b>0.295 → 0.075</b></td><td><b>0.042 → 0.080</b></td></tr>
+<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar, legacy</th><th>GPU ttbar, legacy</th></tr>
+<tr><td><code>PixelHitIndexMaxKernel</code></td><td>– → 0.036</td><td>– → 0.012</td><td>– → 0.012</td><td>– → 0.008</td><td>– → 0.037</td><td>– → 0.012</td></tr>
+<tr><td><code>FillCrossCleanGrid</code> (2 calls)</td><td>– → 0.018</td><td>– → 0.015</td><td>– → 0.019</td><td>– → 0.019</td><td>– → 0.022</td><td>– → 0.018</td></tr>
+<tr><td><code>ScanCellCounts</code></td><td>– → 0.001</td><td>– → 0.001</td><td>– → 0.008</td><td>– → 0.008</td><td>– → 0.001</td><td>– → 0.008</td></tr>
+<tr><td><code>CrossCleanpLS</code></td><td>127.7 → 0.47</td><td>12.7 → 0.080</td><td>0.294 → 0.019</td><td>0.041 → 0.026</td><td>11.6 → 0.14</td><td>0.104 → 0.019</td></tr>
+<tr><td><b>step</b></td><td><b>127.7 → 0.53</b></td><td><b>12.7 → 0.11</b></td><td><b>0.295 → 0.075</b></td><td><b>0.042 → 0.080</b></td><td><b>11.6 → 0.20</b></td><td><b>0.105 → 0.074</b></td></tr>
 </table>
 <h2>pT5 duplicates (pT5 stage)</h2>
 <table>
@@ -45,11 +45,11 @@ a{color:#0645ad}
 </table>
 <p>Problem: all pT5 pairs were visited, and every pair inside the window rebuilt the hit lists of both pT5s. Unchanged: <code>CreatePixelQuintupletsFromMap</code> and the pT5 compaction (<code>CompactPrefixObjects</code>).</p>
 <table class="num">
-<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th></tr>
-<tr><td><code>FillPixelQuintupletGrid</code> (2 calls)</td><td>– → 0.045</td><td>– → 0.008</td><td>– → 0.018</td><td>– → 0.015</td></tr>
-<tr><td><code>ScanCellCounts</code></td><td>– → 0.001</td><td>– → 0.001</td><td>– → 0.008</td><td>– → 0.009</td></tr>
-<tr><td><code>RemoveDupPixelQuintupletsFromMap</code></td><td>87.5 → 10.5</td><td>5.74 → 0.71</td><td>3.08 → 0.070</td><td>0.214 → 0.021</td></tr>
-<tr><td><b>step</b></td><td><b>87.5 → 10.6</b></td><td><b>5.74 → 0.72</b></td><td><b>3.08 → 0.103</b></td><td><b>0.215 → 0.052</b></td></tr>
+<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar, legacy</th><th>GPU ttbar, legacy</th></tr>
+<tr><td><code>FillPixelQuintupletGrid</code> (2 calls)</td><td>– → 0.045</td><td>– → 0.008</td><td>– → 0.018</td><td>– → 0.015</td><td>– → 0.011</td><td>– → 0.015</td></tr>
+<tr><td><code>ScanCellCounts</code></td><td>– → 0.001</td><td>– → 0.001</td><td>– → 0.008</td><td>– → 0.009</td><td>– → 0.001</td><td>– → 0.008</td></tr>
+<tr><td><code>RemoveDupPixelQuintupletsFromMap</code></td><td>87.5 → 10.5</td><td>5.74 → 0.71</td><td>3.08 → 0.070</td><td>0.214 → 0.021</td><td>8.29 → 0.97</td><td>0.230 → 0.022</td></tr>
+<tr><td><b>step</b></td><td><b>87.5 → 10.6</b></td><td><b>5.74 → 0.72</b></td><td><b>3.08 → 0.103</b></td><td><b>0.215 → 0.052</b></td><td><b>8.29 → 0.99</b></td><td><b>0.231 → 0.051</b></td></tr>
 </table>
 <h2>T5 cross cleaning (TC stage)</h2>
 <table>
@@ -60,11 +60,11 @@ a{color:#0645ad}
 </table>
 <p>Problem: each T5 looped over all pT5s and pT3s, also the far ones and those that are not promoted.</p>
 <table class="num">
-<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th></tr>
-<tr><td><code>FillPixelObjectGrid</code> (2 calls)</td><td>– → 0.041</td><td>– → 0.023</td><td>– → 0.015</td><td>– → 0.016</td></tr>
-<tr><td><code>ScanCellCounts</code></td><td>– → 0.001</td><td>– → 0.001</td><td>– → 0.008</td><td>– → 0.008</td></tr>
-<tr><td><code>CrossCleanT5</code></td><td>6.95 → 0.15</td><td>4.77 → 0.20</td><td>0.159 → 0.057</td><td>0.211 → 0.108</td></tr>
-<tr><td><b>step</b></td><td><b>6.95 → 0.19</b></td><td><b>4.78 → 0.22</b></td><td><b>0.160 → 0.087</b></td><td><b>0.213 → 0.138</b></td></tr>
+<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar, legacy</th><th>GPU ttbar, legacy</th></tr>
+<tr><td><code>FillPixelObjectGrid</code> (2 calls)</td><td>– → 0.041</td><td>– → 0.023</td><td>– → 0.015</td><td>– → 0.016</td><td>– → 0.026</td><td>– → 0.015</td></tr>
+<tr><td><code>ScanCellCounts</code></td><td>– → 0.001</td><td>– → 0.001</td><td>– → 0.008</td><td>– → 0.008</td><td>– → 0.001</td><td>– → 0.008</td></tr>
+<tr><td><code>CrossCleanT5</code></td><td>6.95 → 0.15</td><td>4.77 → 0.20</td><td>0.159 → 0.057</td><td>0.211 → 0.108</td><td>3.84 → 0.14</td><td>0.149 → 0.058</td></tr>
+<tr><td><b>step</b></td><td><b>6.95 → 0.19</b></td><td><b>4.78 → 0.22</b></td><td><b>0.160 → 0.087</b></td><td><b>0.213 → 0.138</b></td><td><b>3.84 → 0.17</b></td><td><b>0.150 → 0.087</b></td></tr>
 </table>
 <h2>T5 duplicates (TC stage)</h2>
 <table>
@@ -75,11 +75,11 @@ a{color:#0645ad}
 </table>
 <p>Problem: every pair of modules was visited, also far-apart ones, and a single thread looped over all T5 pairs of a module pair, which is long for a dense jet module.</p>
 <table class="num">
-<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th></tr>
-<tr><td><code>FillT5DupGrid</code> (2 calls)</td><td>– → 0.085</td><td>– → 0.091</td><td>– → 0.017</td><td>– → 0.019</td></tr>
-<tr><td><code>ScanCellCounts</code></td><td>– → 0.002</td><td>– → 0.002</td><td>– → 0.010</td><td>– → 0.010</td></tr>
-<tr><td><code>RemoveDupQuintupletsBeforeTC</code></td><td>45.5 → 0.61</td><td>55.2 → 1.03</td><td>0.124 → 0.025</td><td>2.91 → 0.064</td></tr>
-<tr><td><b>step</b></td><td><b>45.5 → 0.70</b></td><td><b>55.2 → 1.12</b></td><td><b>0.125 → 0.058</b></td><td><b>2.91 → 0.100</b></td></tr>
+<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar, legacy</th><th>GPU ttbar, legacy</th></tr>
+<tr><td><code>FillT5DupGrid</code> (2 calls)</td><td>– → 0.085</td><td>– → 0.091</td><td>– → 0.017</td><td>– → 0.019</td><td>– → 0.084</td><td>– → 0.017</td></tr>
+<tr><td><code>ScanCellCounts</code></td><td>– → 0.002</td><td>– → 0.002</td><td>– → 0.010</td><td>– → 0.010</td><td>– → 0.002</td><td>– → 0.010</td></tr>
+<tr><td><code>RemoveDupQuintupletsBeforeTC</code></td><td>45.5 → 0.61</td><td>55.2 → 1.03</td><td>0.124 → 0.025</td><td>2.91 → 0.064</td><td>45.6 → 0.61</td><td>0.125 → 0.025</td></tr>
+<tr><td><b>step</b></td><td><b>45.5 → 0.70</b></td><td><b>55.2 → 1.12</b></td><td><b>0.125 → 0.058</b></td><td><b>2.91 → 0.100</b></td><td><b>45.6 → 0.70</b></td><td><b>0.126 → 0.058</b></td></tr>
 </table>
 <h2>pT3 duplicates (pT3 stage)</h2>
 <table>
@@ -90,11 +90,11 @@ a{color:#0645ad}
 </table>
 <p>Problem: all pT3 pairs were compared hit by hit, although a duplicate shares at least 5 hits, more than the 4 of a pLS, so always a T3 hit. Unchanged: <code>CreatePixelTripletsFromMap</code> and the pT3 compaction (<code>CompactPrefixObjects</code>).</p>
 <table class="num">
-<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th></tr>
-<tr><td><code>FillPixelTripletHitBuckets</code> (2 calls)</td><td>– → 0.021</td><td>– → 0.005</td><td>– → 0.016</td><td>– → 0.017</td></tr>
-<tr><td><code>ScanCellCounts</code></td><td>– → 0.006</td><td>– → 0.006</td><td>– → 0.017</td><td>– → 0.018</td></tr>
-<tr><td><code>RemoveDupPixelTripletsFromMap</code></td><td>13.7 → 0.26</td><td>1.02 → 0.034</td><td>0.105 → 0.022</td><td>0.018 → 0.011</td></tr>
-<tr><td><b>step</b></td><td><b>13.7 → 0.29</b></td><td><b>1.02 → 0.050</b></td><td><b>0.107 → 0.062</b></td><td><b>0.019 → 0.053</b></td></tr>
+<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar, legacy</th><th>GPU ttbar, legacy</th></tr>
+<tr><td><code>FillPixelTripletHitBuckets</code> (2 calls)</td><td>– → 0.021</td><td>– → 0.005</td><td>– → 0.016</td><td>– → 0.017</td><td>– → 0.006</td><td>– → 0.016</td></tr>
+<tr><td><code>ScanCellCounts</code></td><td>– → 0.006</td><td>– → 0.006</td><td>– → 0.017</td><td>– → 0.018</td><td>– → 0.005</td><td>– → 0.017</td></tr>
+<tr><td><code>RemoveDupPixelTripletsFromMap</code></td><td>13.7 → 0.26</td><td>1.02 → 0.034</td><td>0.105 → 0.022</td><td>0.018 → 0.011</td><td>1.37 → 0.041</td><td>0.018 → 0.011</td></tr>
+<tr><td><b>step</b></td><td><b>13.7 → 0.29</b></td><td><b>1.02 → 0.050</b></td><td><b>0.107 → 0.062</b></td><td><b>0.019 → 0.053</b></td><td><b>1.37 → 0.057</b></td><td><b>0.019 → 0.050</b></td></tr>
 </table>
 <h2>pT3 cross cleaning (TC stage)</h2>
 <table>
@@ -105,11 +105,11 @@ a{color:#0645ad}
 </table>
 <p>Problem: each pT3 looped over all pT5s for a very small window.</p>
 <table class="num">
-<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th></tr>
-<tr><td><code>FillPixelQuintupletSeedGrid</code> (2 calls)</td><td>– → 0.062</td><td>– → 0.012</td><td>– → 0.019</td><td>– → 0.017</td></tr>
-<tr><td><code>ScanCellCounts</code></td><td>– → 0.003</td><td>– → 0.003</td><td>– → 0.010</td><td>– → 0.010</td></tr>
-<tr><td><code>CrossCleanpT3</code></td><td>3.82 → 0.026</td><td>0.74 → 0.014</td><td>0.076 → 0.014</td><td>0.017 → 0.012</td></tr>
-<tr><td><b>step</b></td><td><b>3.82 → 0.095</b></td><td><b>0.74 → 0.032</b></td><td><b>0.077 → 0.048</b></td><td><b>0.019 → 0.045</b></td></tr>
+<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar, legacy</th><th>GPU ttbar, legacy</th></tr>
+<tr><td><code>FillPixelQuintupletSeedGrid</code> (2 calls)</td><td>– → 0.062</td><td>– → 0.012</td><td>– → 0.019</td><td>– → 0.017</td><td>– → 0.018</td><td>– → 0.017</td></tr>
+<tr><td><code>ScanCellCounts</code></td><td>– → 0.003</td><td>– → 0.003</td><td>– → 0.010</td><td>– → 0.010</td><td>– → 0.003</td><td>– → 0.010</td></tr>
+<tr><td><code>CrossCleanpT3</code></td><td>3.82 → 0.026</td><td>0.74 → 0.014</td><td>0.076 → 0.014</td><td>0.017 → 0.012</td><td>0.91 → 0.017</td><td>0.019 → 0.012</td></tr>
+<tr><td><b>step</b></td><td><b>3.82 → 0.095</b></td><td><b>0.74 → 0.032</b></td><td><b>0.077 → 0.048</b></td><td><b>0.019 → 0.045</b></td><td><b>0.91 → 0.042</b></td><td><b>0.021 → 0.044</b></td></tr>
 </table>
 <h2>T4 cross cleaning (TC stage)</h2>
 <table>
@@ -120,11 +120,11 @@ a{color:#0645ad}
 </table>
 <p>Problem: each T4 looped over all TCs, although a TC that removes it shares at least two of its hits; on top of that the kernel looped over all lower modules and rebuilt the pT3 hits for every pair.</p>
 <table class="num">
-<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th></tr>
-<tr><td><code>FillTCHitBuckets</code> (2 calls)</td><td>– → 0.046</td><td>– → 0.050</td><td>– → 0.022</td><td>– → 0.022</td></tr>
-<tr><td><code>ScanCellCounts</code></td><td>– → 0.005</td><td>– → 0.005</td><td>– → 0.017</td><td>– → 0.017</td></tr>
-<tr><td><code>CrossCleanT4</code></td><td>2.25 → 0.008</td><td>3.05 → 0.020</td><td>0.135 → 0.026</td><td>0.257 → 0.033</td></tr>
-<tr><td><b>step</b></td><td><b>2.25 → 0.063</b></td><td><b>3.05 → 0.079</b></td><td><b>0.136 → 0.072</b></td><td><b>0.259 → 0.080</b></td></tr>
+<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar, legacy</th><th>GPU ttbar, legacy</th></tr>
+<tr><td><code>FillTCHitBuckets</code> (2 calls)</td><td>– → 0.046</td><td>– → 0.050</td><td>– → 0.022</td><td>– → 0.022</td><td>– → 0.044</td><td>– → 0.022</td></tr>
+<tr><td><code>ScanCellCounts</code></td><td>– → 0.005</td><td>– → 0.005</td><td>– → 0.017</td><td>– → 0.017</td><td>– → 0.005</td><td>– → 0.017</td></tr>
+<tr><td><code>CrossCleanT4</code></td><td>2.25 → 0.008</td><td>3.05 → 0.020</td><td>0.135 → 0.026</td><td>0.257 → 0.033</td><td>2.25 → 0.008</td><td>0.134 → 0.026</td></tr>
+<tr><td><b>step</b></td><td><b>2.25 → 0.063</b></td><td><b>3.05 → 0.079</b></td><td><b>0.136 → 0.072</b></td><td><b>0.259 → 0.080</b></td><td><b>2.25 → 0.062</b></td><td><b>0.136 → 0.071</b></td></tr>
 </table>
 <h2>Shared code</h2>
 <ul>
@@ -135,11 +135,12 @@ a{color:#0645ad}
 </ul>
 <h2>All seven steps</h2>
 <table class="num">
-<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th></tr>
-<tr><td><b>seven steps</b></td><td><b>287.5 → 12.4</b></td><td><b>83.2 → 2.34</b></td><td><b>3.98 → 0.505</b></td><td><b>3.68 → 0.548</b></td></tr>
-<tr><td>pT5 stage</td><td>112.1 → 35.2</td><td>10.1 → 5.12</td><td>3.43 → 0.444</td><td>0.364 → 0.198</td></tr>
-<tr><td>pT3 stage</td><td>45.2 → 31.6</td><td>13.0 → 12.1</td><td>0.445 → 0.393</td><td>0.973 → 0.997</td></tr>
-<tr><td>TC stage</td><td>187.4 → 2.76</td><td>77.6 → 2.67</td><td>1.08 → 0.628</td><td>14.3 → 11.3</td></tr>
+<tr><th>ms/event, before → after</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar, legacy</th><th>GPU ttbar, legacy</th></tr>
+<tr><td><b>seven steps</b></td><td><b>287.5 → 12.4</b></td><td><b>83.2 → 2.34</b></td><td><b>3.98 → 0.505</b></td><td><b>3.68 → 0.548</b></td><td><b>73.9 → 2.22</b></td><td><b>0.788 → 0.436</b></td></tr>
+<tr><td>pT5 stage</td><td>112.1 → 35.2</td><td>10.1 → 5.12</td><td>3.43 → 0.444</td><td>0.364 → 0.198</td><td>20.0 → 12.8</td><td>0.486 → 0.305</td></tr>
+<tr><td>pT3 stage</td><td>45.2 → 31.6</td><td>13.0 → 12.1</td><td>0.445 → 0.393</td><td>0.973 → 0.997</td><td>22.6 → 21.3</td><td>0.289 → 0.319</td></tr>
+<tr><td>TC stage</td><td>187.4 → 2.76</td><td>77.6 → 2.67</td><td>1.08 → 0.628</td><td>14.3 → 11.3</td><td>101.0 → 42.4</td><td>0.851 → 0.651</td></tr>
+<tr><td><code>CheckHitspLS</code>, second pass (TC stage)</td><td>not run</td><td>not run</td><td>not run</td><td>not run</td><td>36.1 → 40.5</td><td>0.064 → 0.065</td></tr>
 </table>
 <p>The same totals on the two other samples:</p>
 <table class="num">
@@ -151,14 +152,15 @@ a{color:#0645ad}
 </table>
 <p>Without the instrumentation (plain builds, median of 3 rounds, mean per event):</p>
 <table class="num">
-<tr><th>ms/event, before → after</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar</th><th>CPU QCD PU200</th></tr>
-<tr><td>pT5, pT3 and TC stages</td><td>4.85 → 1.22</td><td>15.52 → 12.23</td><td>342.4 → 69.2</td><td>100.2 → 19.8</td></tr>
-<tr><td>pT3 stage</td><td>0.43 → 0.36</td><td>0.94 → 0.95</td><td>45.1 → 31.4</td><td>13.0 → 12.0</td></tr>
-<tr><td><b>whole event</b></td><td><b>6.84 → 3.21 (-53.1%)</b></td><td><b>37.85 → 34.55 (-8.7%)</b></td><td><b>592.3 → 319.0 (-46.1%)</b></td><td><b>804.5 → 724.1 (-10.0%)</b></td></tr>
+<tr><th>ms/event, before → after</th><th>GPU ttbar</th><th>GPU QCD PU200</th><th>CPU ttbar</th><th>CPU QCD PU200</th><th>GPU ttbar, legacy</th><th>CPU ttbar, legacy</th></tr>
+<tr><td>pT5, pT3 and TC stages</td><td>4.85 → 1.22</td><td>15.52 → 12.23</td><td>342.4 → 69.2</td><td>100.2 → 19.8</td><td>1.52 → 1.02</td><td>143.2 → 76.2</td></tr>
+<tr><td>pT3 stage</td><td>0.43 → 0.36</td><td>0.94 → 0.95</td><td>45.1 → 31.4</td><td>13.0 → 12.0</td><td>0.28 → 0.28</td><td>22.6 → 21.2</td></tr>
+<tr><td><b>whole event</b></td><td><b>6.84 → 3.21 (-53.1%)</b></td><td><b>37.85 → 34.55 (-8.7%)</b></td><td><b>592.3 → 319.0 (-46.1%)</b></td><td><b>804.5 → 724.1 (-10.0%)</b></td><td><b>3.71 → 3.22 (-13.3%)</b></td><td><b>741.4 → 643.5 (-13.2%)</b></td></tr>
 </table>
-<p>The rest of these three stages keeps its time: <code>CreatePixelQuintupletsFromMap</code> and <code>CreatePixelTripletsFromMap</code> within 2.1% (at most 0.8% slower), and within 0.04 ms/event the two compactions and, in the TC stage, <code>RemoveDupQuadrupletsBeforeTC</code>, <code>CountSurvivingTCs</code>, <code>AddpT5asTrackCandidate</code>, <code>AddpT3asTrackCandidates</code>, <code>AddT5asTrackCandidate</code>, <code>AddT4asTrackCandidate</code> and <code>AddpLSasTrackCandidate</code>. On the GPU in QCD PU200 most of the remaining TC stage is <code>RemoveDupQuadrupletsBeforeTC</code> (10.6 ms/event), which the change does not touch. The other LST stages, from the hits to the T4s, keep their times within 0.7%, except the hit loading on the CPU, which moves by up to 3.6%; the change does not touch those stages.</p>
-<h2>Slower on the GPU with the HLT pixel seeds</h2>
-<p>Three steps take longer than before in these numbers in QCD PU200: pLS cross cleaning (0.042 → 0.080 ms/event), pT3 duplicates (0.019 → 0.053) and pT3 cross cleaning (0.019 → 0.045). The same holds in the HLT-chain ttbar (0.040 → 0.072, 0.016 → 0.049, 0.018 → 0.044) and in the jets without pileup (0.014 → 0.072, 0.012 → 0.052, 0.012 → 0.045). With about 1.8k pLSs, 430 pT3s and 1.7k pT5s per event in QCD PU200, the count, scan and fill launches of a step take longer than the old loop over the few pairs. These numbers put a wait after every launch, which charges each extra launch its full latency. Without the instrumentation, the pT3 stage, which holds one of the three steps, goes 0.94 → 0.95 ms/event in QCD PU200 (+1.2%, in each of the three rounds), while the pT5, pT3 and TC stages together go 15.52 → 12.23 ms/event and the whole event 37.85 → 34.55 ms. With the instrumentation the pT3 stage goes 0.97 → 1.00 ms/event in QCD PU200, 0.14 → 0.17 in the HLT-chain ttbar and 1.00 → 1.03 in the jets.</p>
+<p>The rest of these three stages keeps its time: <code>CreatePixelQuintupletsFromMap</code> and <code>CreatePixelTripletsFromMap</code> within 2.1% (at most 0.8% slower), and within 0.04 ms/event the two compactions and, in the TC stage, <code>RemoveDupQuadrupletsBeforeTC</code>, <code>CountSurvivingTCs</code>, <code>AddpT5asTrackCandidate</code>, <code>AddpT3asTrackCandidates</code>, <code>AddT5asTrackCandidate</code>, <code>AddT4asTrackCandidate</code> and <code>AddpLSasTrackCandidate</code>. On the GPU in QCD PU200 most of the remaining TC stage is <code>RemoveDupQuadrupletsBeforeTC</code> (10.6 ms/event), which the change does not touch. The other LST stages, from the hits to the T4s, keep their times within 0.7%, except the hit loading on the CPU, which moves by up to 3.6%, and the pLS stage on the CPU with the legacy settings (below); the change does not touch those stages.</p>
+<p>With the legacy settings, the pLS duplicate cleaning (<code>CheckHitspLS</code>) runs twice: in the pLS stage, where it takes most of the time, and again in the TC stage, where it takes most of what the change leaves. The change does not touch it: its machine code is the same instruction for instruction in both builds, and so are its launch and its inputs. On the CPU its time still moves, 352.2 → 321.1 ms/event for the pLS stage and 36.1 → 40.5 for the second pass, because the function starts at a different offset within a 64-byte cache line in the two builds. Built with <code>-falign-functions=64</code> added in both, it takes the same time before and after: 321.4 and 321.5 ms/event for the pLS stage, 40.6 and 40.5 for the second pass (<code>-s 4</code>, 3 rounds). Pinning the 4 streams to one L3 or to four L3s, or the 32 streams to 32 cores, gives the same numbers as without pinning; on two cores with both SMT threads busy, all times grow for both builds, and the <code>CheckHitspLS</code> difference grows with them (pLS stage 625.7 → 522.3, second pass 58.1 → 72.2 ms/event). The change reads no more from DRAM: 25.1 → 24.7 MB/event with the legacy settings and 25.1 → 22.5 with the HLT settings (<code>-s 4</code>, perf, data-cache fills from DRAM).</p>
+<h2>Slower on the GPU in small steps</h2>
+<p>Three steps take longer than before in these numbers in QCD PU200: pLS cross cleaning (0.042 → 0.080 ms/event), pT3 duplicates (0.019 → 0.053) and pT3 cross cleaning (0.019 → 0.045). The same holds in the HLT-chain ttbar (0.040 → 0.072, 0.016 → 0.049, 0.018 → 0.044) and in the jets without pileup (0.014 → 0.072, 0.012 → 0.052, 0.012 → 0.045). With about 1.8k pLSs, 430 pT3s and 1.7k pT5s per event in QCD PU200, the count, scan and fill launches of a step take longer than the old loop over the few pairs. These numbers put a wait after every launch, which charges each extra launch its full latency. Without the instrumentation, the pT3 stage, which holds one of the three steps, goes 0.94 → 0.95 ms/event in QCD PU200 (+1.2%, in each of the three rounds), while the pT5, pT3 and TC stages together go 15.52 → 12.23 ms/event and the whole event 37.85 → 34.55 ms. With the instrumentation the pT3 stage goes 0.97 → 1.00 ms/event in QCD PU200, 0.14 → 0.17 in the HLT-chain ttbar and 1.00 → 1.03 in the jets. With the legacy settings in ttbar, pT3 duplicates (0.019 → 0.050) and pT3 cross cleaning (0.021 → 0.044) are slower in the same way, while pLS cross cleaning gets faster (0.105 → 0.074); without the instrumentation the pT3 stage goes 0.277 → 0.284 ms/event there.</p>
 <h2>Memory</h2>
 <p>All new buffers are transient, and none existed before. Each one lives within one step. MB per event, as mean (max) for ttbar / QCD PU200 (first 100 events of each):</p>
 <table class="num">
